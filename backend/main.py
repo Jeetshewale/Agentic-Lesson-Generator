@@ -6,16 +6,21 @@ from contextlib import asynccontextmanager
 from models.schemas import EvaluationResult, RewardUpdate, GenerateRequest
 from rl.bandit import bandit
 from rl.reward import compute_reward
-from memory.store import init_db, log_run, log_rejection
+from memory.store import init_db, load_rewards, log_rejection, log_reward, log_run
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Setup DB on startup
+    # Setup DB on startup, then replay saved rewards so the bandit keeps what it learned
     init_db()
+    for variant_id, reward in load_rewards():
+        bandit.update(variant_id, reward)
     yield
     # Cleanup on shutdown
 
 app = FastAPI(title="Lesson Content Generator Backend", lifespan=lifespan)
+
+# Resolve prompt files next to this file, so the server works from any folder.
+PROMPTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "prompts", "variants")
 
 @app.post("/select-prompt")
 async def select_prompt(request: GenerateRequest):
@@ -23,7 +28,7 @@ async def select_prompt(request: GenerateRequest):
     selected_variant = bandit.select_variant()
     
     # Load the prompt content from file
-    prompt_path = os.path.join("prompts", "variants", f"{selected_variant}.md")
+    prompt_path = os.path.join(PROMPTS_DIR, f"{selected_variant}.md")
     try:
         with open(prompt_path, "r", encoding="utf-8") as f:
             prompt_content = f.read()
@@ -40,7 +45,10 @@ async def select_prompt(request: GenerateRequest):
 @app.post("/update-reward")
 async def update_reward(update: RewardUpdate):
     """Updates the bandit arm with the calculated reward."""
+    if update.variant_id not in bandit.alpha:
+        raise HTTPException(status_code=404, detail=f"unknown variant {update.variant_id!r}")
     bandit.update(update.variant_id, update.reward)
+    log_reward(update.variant_id, update.reward)
     return {"status": "success", "new_stats": bandit.get_stats()}
 
 @app.post("/log-run")

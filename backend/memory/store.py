@@ -26,6 +26,16 @@ def init_db():
     )
     ''')
     
+    # Every bandit update, so learning survives restarts (replayed on startup).
+    cursor.execute('''
+    CREATE TABLE IF NOT EXISTS rewards (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        variant_id TEXT NOT NULL,
+        reward REAL NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+    ''')
+
     cursor.execute('''
     CREATE TABLE IF NOT EXISTS rejections (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -61,3 +71,17 @@ def log_rejection(run_id: int, checkpoint: str, reasoning: str, suggestion: str)
     )
     conn.commit()
     conn.close()
+
+
+def log_reward(variant_id: str, reward: float) -> None:
+    conn = get_db()
+    conn.execute("INSERT INTO rewards (variant_id, reward) VALUES (?, ?)", (variant_id, reward))
+    conn.commit()
+    conn.close()
+
+
+def load_rewards() -> list[tuple[str, float]]:
+    conn = get_db()
+    rows = conn.execute("SELECT variant_id, reward FROM rewards ORDER BY id").fetchall()
+    conn.close()
+    return [(row["variant_id"], row["reward"]) for row in rows]

@@ -135,14 +135,15 @@ cd Agentic-Lesson-Generator
 ```
 
 ### Step 2: Create Environment Variables
-Create a `.env` file in the root directory:
-```env
-GROQ_API_KEY=your_groq_api_key_here
+Copy the example file and fill in your own values:
+```bash
+cp .env.example .env
 ```
+`.env` holds the n8n login used by `docker-compose.yml` and the service URLs. It is git-ignored, so it never gets committed. Your **Groq API key** is not stored here: you add it as a credential inside n8n (Step 5).
 
 ### Step 3: Install Python Dependencies
 ```bash
-pip install fastapi uvicorn streamlit pydantic numpy requests python-dotenv
+pip install -r backend/requirements.txt -r frontend/requirements.txt
 ```
 
 ### Step 4: Start All 3 Services
@@ -171,6 +172,14 @@ streamlit run app.py
 3. Select `n8n/workflows/lesson_generator.json`.
 4. Add your Groq API credentials to the AI nodes.
 5. Click **"Save"** and activate the webhook!
+
+### Running the Tests
+```bash
+cd backend
+pip install -r requirements-dev.txt
+pytest -q
+```
+The tests cover the reward weights, the Thompson Sampling bandit learning the best style, input validation, and learning that survives a restart.
 
 ---
 
@@ -223,6 +232,10 @@ text.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').trim()
 
 ### 4. Safe Catch Blocks
 All JavaScript Code nodes are wrapped in `try/catch` blocks. If the AI hallucinates invalid JSON, the system returns a graceful "failed" score (0) instead of crashing.
+
+
+### 5. Learning That Survives Restarts
+Every reward the bandit receives is saved to SQLite, and the backend replays them on startup. Restarting the server keeps what the system has learned about which teaching style works best. Rewards must be between 0 and 1, and unknown styles are rejected, so a bad request can't corrupt the bandit.
 
 ### 5. Transparent Rejection Logs
 The Streamlit UI doesn't hide failures. When regeneration occurs, users can click the **"🚨 Rejection Log"** expander to see the original bad draft and the exact reasons it was rejected.
