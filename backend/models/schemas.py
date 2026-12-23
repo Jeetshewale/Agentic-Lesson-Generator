@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import List, Optional, Dict
 
 class CheckpointResult(BaseModel):
@@ -15,7 +15,7 @@ class EvaluationResult(BaseModel):
 
 class RewardUpdate(BaseModel):
     variant_id: str
-    reward: float
+    reward: float = Field(ge=0.0, le=1.0)  # outside 0-1 the Beta distribution breaks
 
 class GenerateRequest(BaseModel):
-    topic: str
+    topic: str = Field(min_length=1, max_length=200)

@@ -12,3 +12,6 @@ n8n/data/
 
 # OS Files
 .DS_Store
+
+# Test databases
+backend/tests/*.db
